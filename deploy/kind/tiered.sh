@@ -29,7 +29,7 @@ tiered_log() { # pod
 }
 urp_of() { kafka kafka-topics --bootstrap-server "$LIFE_BOOT" --command-config "$LIFE_ADM" --describe --under-replicated-partitions --topic "$1" 2>/dev/null | grep -c Topic: || true; }
 offsets() { # topic time(-2 earliest, -4 earliest-local) -> "p:o p:o ..."
-  kafka kafka-get-offsets --bootstrap-server "$LIFE_BOOT" --command-config "$LIFE_ADM" --topic "$1" --time "$2" 2>/dev/null | sed 's/^[^:]*://' | tr '\n' ' '
+  kafka kafka-get-offsets --bootstrap-server "$LIFE_BOOT" --command-config "$LIFE_ADM" --topic "$1" --time "$2" 2>/dev/null | sed 's/.*://' | tr '\n' ' '
 }
 
 ts_verify() { # topic ledger what
