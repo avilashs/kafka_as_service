@@ -50,6 +50,7 @@ def main(argv):
         if status not in (201, 409):
             print(f"create {container}: HTTP {status} {body[:200]!r}", file=sys.stderr)
             return 1
+        print(f"container {container}: " + ("created" if status == 201 else "already exists"))
         return 0
     if cmd == "delete":
         status, body = request("DELETE", path, {"restype": "container"})

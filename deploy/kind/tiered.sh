@@ -60,6 +60,7 @@ scenario_tiered() {
   echo "  cluster $LIFE_CID (tieredStorage), operation $op"
   # the container of the cluster: the cell creates it before the first segment is uploaded
   blob create "$LIFE_CID" || fail "cannot create the blob container $LIFE_CID"
+  echo "    blob store after creating the container: $(blob stat "$LIFE_CID" 2>&1 | tr '\n' ' ')"
   wait_op "$op" 1500
   curl -sf -H "$AUTH" "$API/v1/clusters/$LIFE_CID/ca-certificate" >"$WORK/ca-$LIFE_CID.pem" || fail "no CA"
   chmod 644 "$WORK"/*.pem
@@ -100,7 +101,7 @@ scenario_tiered() {
   for i in $(seq 1 40); do   # up to ~7 minutes
     plain0=$(topic_kib "$LIFE_CID-brokers-0" plain); tiered0=$(topic_kib "$LIFE_CID-brokers-0" tiered); blob0=$(blob_bytes)
     echo "    t+$((i * 10)) s: broker 0 holds plain ${plain0} KiB, tiered ${tiered0} KiB; blob store holds $(blob_count) objects, $((blob0 / 1024)) KiB"
-    if [[ $i == 6 && "$(blob_count)" == 0 ]]; then echo "    nothing in the blob store after a minute; the brokers say:"; for p in 0 1 2; do tiered_log "$LIFE_CID-brokers-$p" 12; done; kubectl -n streamcell-storage logs deploy/azurite --tail=15 | sed 's/^/      | azurite: /'; fi
+    if [[ $i == 6 && "$(blob_count)" == 0 ]]; then echo "    nothing in the blob store after a minute; the brokers say:"; for p in 0 1 2; do tiered_log "$LIFE_CID-brokers-$p" 12; done; kubectl -n streamcell-storage logs deploy/azurite | grep -E 'restype=container' | tail -5 | sed 's/^/      | azurite: /'; kubectl -n streamcell-storage exec deploy/azurite -- sh -c "grep -o '\"name\":\"kc-[a-z0-9]*\"' /data/__azurite_db_blob__.json | sort -u" 2>&1 | sed 's/^/      | containers known to azurite: /'; kubectl -n streamcell-storage get pods | sed 's/^/      | /'; fi
     [[ "${plain0:-0}" -gt 0 && $((${tiered0:-0} * 4)) -le "${plain0:-0}" && $((${blob0:-0} / 1024 * 10)) -ge $((${plain0:-0} * 6)) ]] && break
     sleep 10
   done
