@@ -21,7 +21,7 @@ The question was whether Kafka's disks can be replaced by Azure Blob to avoid th
 
 A single-node Kafka 4.1.0 (KRaft) with the plugin and a local Azurite, using the same plugin settings the engine renders: a topic with `remote.storage.enable=true` and the same data in an untiered topic (40 000 records of 1 KiB, 1 MiB segments, 2 MiB local retention). Local size of the tiered partition 2.9 MB against 41.5 MB for the plain one; 117 objects, 40.7 MB in Azurite; all 40 000 records read back from offset 0 in 3.6 s; earliest offset 0, earliest local offset 37 185.
 
-### 2. On the kind cell (CI job `kind-real-strimzi`, scenario `tiered`, run 49290084115, commit `6e4d3cc` and the fixes below; all checks pass)
+### 2. On the kind cell (CI job `kind-real-strimzi`, scenario `tiered`, run 49290084115, commit `fa5cb22`; all checks pass)
 
 One shared cluster (`dev.small`, 3 brokers, Kafka 4.3.1, 5 GiB volumes), Azure Blob backend, two topics with 3 partitions, RF 3, `min.insync.replicas=2`, 4 MiB segments: **`tiered`** (`remote.storage.enable=true`, `local.retention.bytes` 8 MiB, unlimited retention) and **`plain`**. The same load goes into both for 90 s (about 44 900 acknowledged records each, 2 KiB payloads, about 185 MiB per topic and replica).
 
