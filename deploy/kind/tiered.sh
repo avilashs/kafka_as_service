@@ -19,10 +19,14 @@ blob() { AZURITE_URL=http://127.0.0.1:10000/devstoreaccount1 python3 "$ROOT/hack
 
 # local size of a topic's partitions on one broker pod, in KiB (the volume as the broker sees it)
 topic_kib() { # pod topic
-  kubectl -n "$LIFE_CID" exec -c kafka "$1" -- sh -c 'du -sk /var/lib/kafka/data*/kafka-log*/'"$2"'-* 2>/dev/null | awk "{s+=\$1} END{print s+0}"' 2>/dev/null | tr -d '\r'
+  kubectl -n "$LIFE_CID" exec -c kafka "$1" -- sh -c 'du -sk /var/lib/kafka/data*/kafka-log*/'"$2"'-* 2>/dev/null | awk "{s+=\$1} END{print s+0}"' 2>/dev/null | tr -d '\r' || true
 }
-blob_bytes() { blob stat "$LIFE_CID" | awk '{print $2}'; }
-blob_count() { blob stat "$LIFE_CID" | awk '{print $1}'; }
+blob_bytes() { blob stat "$LIFE_CID" 2>/dev/null | awk '{print $2}' || true; }
+blob_count() { blob stat "$LIFE_CID" 2>/dev/null | awk '{print $1}' || true; }
+# what the brokers say about the remote log (evidence when nothing reaches the store)
+tiered_log() { # pod
+  kubectl -n "$LIFE_CID" logs -c kafka "$1" --tail=4000 2>/dev/null | grep -iE 'remote|tiered|azure|RLM' | grep -v 'remote.log.\(manager\|index\|metadata\|reader\|storage\)\.[a-z.]* = ' | tail -"${2:-15}" | cut -c1-300 | sed 's/^/      | /' || true
+}
 urp_of() { kafka kafka-topics --bootstrap-server "$LIFE_BOOT" --command-config "$LIFE_ADM" --describe --under-replicated-partitions --topic "$1" 2>/dev/null | grep -c Topic: || true; }
 offsets() { # topic time(-2 earliest, -4 earliest-local) -> "p:o p:o ..."
   kafka kafka-get-offsets --bootstrap-server "$LIFE_BOOT" --command-config "$LIFE_ADM" --topic "$1" --time "$2" 2>/dev/null | sed 's/^[^:]*://' | tr '\n' ' '
@@ -96,6 +100,7 @@ scenario_tiered() {
   for i in $(seq 1 40); do   # up to ~7 minutes
     plain0=$(topic_kib "$LIFE_CID-brokers-0" plain); tiered0=$(topic_kib "$LIFE_CID-brokers-0" tiered); blob0=$(blob_bytes)
     echo "    t+$((i * 10)) s: broker 0 holds plain ${plain0} KiB, tiered ${tiered0} KiB; blob store holds $(blob_count) objects, $((blob0 / 1024)) KiB"
+    if [[ $i == 6 && "$(blob_count)" == 0 ]]; then echo "    nothing in the blob store after a minute; the brokers say:"; for p in 0 1 2; do tiered_log "$LIFE_CID-brokers-$p" 12; done; kubectl -n streamcell-storage logs deploy/azurite --tail=15 | sed 's/^/      | azurite: /'; fi
     [[ "${plain0:-0}" -gt 0 && $((${tiered0:-0} * 4)) -le "${plain0:-0}" && $((${blob0:-0} / 1024 * 10)) -ge $((${plain0:-0} * 6)) ]] && break
     sleep 10
   done

@@ -63,6 +63,7 @@ def main(argv):
         status, body = request("GET", path, q)
         if status == 404:
             print("0 0")
+            print(f"container {container} does not exist", file=sys.stderr)
             return 0
         if status != 200:
             print(f"list {container}: HTTP {status} {body[:200]!r}", file=sys.stderr)

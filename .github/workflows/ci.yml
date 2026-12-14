@@ -103,6 +103,8 @@ jobs:
             echo "=== $ns: cruise-control previous logs"; kubectl -n "$ns" logs deploy/$ns-cruise-control --previous --tail=150 || true
             echo "=== $ns: cruise-control describe"; kubectl -n "$ns" describe pod -l strimzi.io/name=$ns-cruise-control | tail -40 || true
             echo "=== $ns: broker-0 ERROR/WARN/authorizer lines"; kubectl -n "$ns" logs $ns-brokers-0 --tail=2000 | grep -iE "ERROR|WARN|authoriz|denied|policy" | tail -60 || true
+            echo "=== $ns: tiered storage lines (brokers)"; for b in 0 1 2; do kubectl -n "$ns" logs $ns-brokers-$b -c kafka --tail=3000 2>/dev/null | grep -iE "remote|tiered|azure|RLM" | grep -vE "remote\.log\.[a-z.]+ = " | tail -15 | cut -c1-300; done || true
+            kubectl -n streamcell-storage logs deploy/azurite --tail=30 || true
             echo "=== $ns: controller ERROR lines"; kubectl -n "$ns" logs $ns-controllers-3 --tail=2000 | grep -iE "ERROR|authoriz|denied|policy" | tail -30 || true
           done
           kubectl get networkpolicy -A || true
