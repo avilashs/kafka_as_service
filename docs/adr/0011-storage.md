@@ -15,4 +15,4 @@ Strimzi does not allow custom init containers or sidecars, so a ballast file is 
 
 - Per-volume provisioning does not cap the instance's EBS bandwidth, so the allocator tracks the sum per node.
 - NVMe storage cannot be expanded; growth means scaling out.
-- Tiered storage (KIP-405, with Aiven's plugin) is a v2 evaluation. KIP-1150 is out of scope.
+- Tiered storage (KIP-405, with Aiven's plugin) was spiked on Azure Blob through Azurite: [ADR-0020](0020-tiered-storage-azure-blob.md). KIP-1150 is out of scope.

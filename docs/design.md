@@ -620,7 +620,7 @@ Dedicated pods are Guaranteed with integer CPUs, so the CPU-manager static polic
   5. Restore with `tune2fs -m 5`.
 
   Strimzi's restarts are unaffected. No automatic data deletion happens unless the tenant opts in to "retention guard".
-- **Tiered storage (v2):** evaluate KIP-405 (GA since Kafka 3.9) with Aiven's `tiered-storage-for-apache-kafka` plugin (Apache-2.0, S3/GCS/Azure) as an optional feature. Design hooks only: a per-cluster IAM role and bucket prefix, and an egress NetworkPolicy to S3 endpoints.
+- **Tiered storage (v2):** evaluate KIP-405 (GA since Kafka 3.9) with Aiven's `tiered-storage-for-apache-kafka` plugin (Apache-2.0, S3/GCS/Azure) as an optional feature (spiked on Azure Blob with Azurite: [ADR-0020](adr/0020-tiered-storage-azure-blob.md), [report](milestones/spike-tiered-storage.md)). Design hooks only: a per-cluster IAM role and bucket prefix, and an egress NetworkPolicy to S3 endpoints.
 - **Diskless topics (KIP-1150):** accepted as a motivational KIP; the implementation KIPs are unfinished. Not in scope.
 - **Local NVMe (dedicated):** TopoLVM or the local static provisioner (spike S-8). Data is lost with the node, so rotation and replacement always re-replicate first ([§16](#16-lifecycle-operations)).
 

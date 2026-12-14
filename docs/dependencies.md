@@ -123,3 +123,11 @@ M3 additions: `alpine/socat` (GPL-2.0 tool, run only as a throw-away container i
 | cert-manager | v1.18.x | Apache-2.0 | placement webhook serving certificate | chart version written from memory, not installed |
 | kubeconform | v0.7.0 | Apache-2.0 | CI check that the manifests parse | CI only |
 | OpenMessaging Benchmark | current | Apache-2.0 | noisy-neighbour comparison (`hack/omb`) | not run |
+
+## Added in the tiered storage spike
+
+| Component | Version | Licence | Use | Status / notes |
+|---|---|---|---|---|
+| Aiven `tiered-storage-for-apache-kafka` (core and Azure archives) | v1.2.1 | Apache-2.0 | `RemoteStorageManager` for KIP-405 in the platform Kafka image ([ADR-0020](adr/0020-tiered-storage-azure-blob.md)) | downloaded at image build, checked by SHA-256; bundles Azure SDK, Iceberg and Hadoop jars (all Apache-2.0 or MIT) |
+| Azurite | 3.33.0 | MIT | blob store emulator for kind and local tests | test only |
+
