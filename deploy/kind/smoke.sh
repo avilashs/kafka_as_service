@@ -20,7 +20,10 @@
 #   chaos      M6 (kind emulation): broker kill, node stop, zone stop, disk full, control plane down, each under
 #              acks=all load with the verifier. Implemented in chaos.sh.
 #
-# usage: smoke.sh [dedicated|shared|connect|lifecycle|observe|chaos|all]
+#   tiered     Spike (ADR-0020): tiered storage (KIP-405) on Azure Blob through Azurite; broker replacement with and
+#              without it. Implemented in tiered.sh.
+#
+# usage: smoke.sh [dedicated|shared|connect|lifecycle|observe|chaos|tiered|all]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STATE="$ROOT/.cache/kind"
@@ -340,6 +343,8 @@ source "$ROOT/deploy/kind/lifecycle.sh"
 source "$ROOT/deploy/kind/observe.sh"
 # shellcheck source=deploy/kind/chaos.sh
 source "$ROOT/deploy/kind/chaos.sh"
+# shellcheck source=deploy/kind/tiered.sh
+source "$ROOT/deploy/kind/tiered.sh"
 
 case "${1:-all}" in
   dedicated) scenario_dedicated ;;
@@ -348,7 +353,8 @@ case "${1:-all}" in
   lifecycle) scenario_lifecycle ;;
   observe)   scenario_observe ;;
   chaos)     scenario_chaos ;;
-  all)       scenario_dedicated; scenario_shared; scenario_connect; scenario_lifecycle; scenario_observe; scenario_chaos ;;
+  tiered)    scenario_tiered ;;
+  all)       scenario_dedicated; scenario_shared; scenario_connect; scenario_lifecycle; scenario_observe; scenario_chaos; scenario_tiered ;;
   *) echo "usage: $0 [dedicated|shared|connect|lifecycle|observe|all]" >&2; exit 2 ;;
 esac
 echo PASS

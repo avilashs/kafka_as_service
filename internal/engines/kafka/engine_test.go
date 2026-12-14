@@ -614,3 +614,83 @@ func TestBrokerPodsConverged(t *testing.T) {
 		}
 	}
 }
+
+// Tiered storage (spike): the cluster gets Strimzi's tieredStorage section with the plugin and a container and key
+// prefix of its own, the brokers may reach the blob store and nothing else, and a cell without remote storage refuses.
+func TestRenderTieredStorage(t *testing.T) {
+	s := okSpec()
+	s.TieredStorage = true
+	e := New()
+	rs := spec(t, engine.TierShared, s)
+
+	if _, err := e.Render(rs, engine.Assignment{}, env); err == nil || !strings.Contains(err.Error(), "no tiered storage") {
+		t.Fatalf("a cell without remote storage must refuse, got %v", err)
+	}
+
+	tenv := env
+	tenv.TieredStorage = &engine.TieredStorageEnv{Backend: "azure-blob", EndpointURL: "http://azurite.streamcell-storage:10000/devstoreaccount1",
+		AccountName: "devstoreaccount1", AccountKey: "dev-key", EgressNamespace: "streamcell-storage", EgressPort: 10000,
+		RemoteTaskIntervalMs: 5000, RetentionCheckIntervalMs: 10000}
+	b, err := e.Render(rs, engine.Assignment{}, tenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := find(b, "Kafka", rs.ID)
+	ts, _, _ := unstructured.NestedMap(k.Object, "spec", "kafka", "tieredStorage")
+	rsm, _ := ts["remoteStorageManager"].(map[string]any)
+	if ts["type"] != "custom" || rsm["className"] != rsmClass || rsm["classPath"] != rsmClassPath {
+		t.Fatalf("tieredStorage = %v", ts)
+	}
+	cfg, _ := rsm["config"].(map[string]any)
+	want := map[string]string{
+		"storage.backend.class":        azureBackend,
+		"storage.azure.container.name": rs.ID, // a container per cluster
+		"key.prefix":                   rs.ID + "/",
+		"storage.azure.account.name":   "devstoreaccount1",
+		"storage.azure.endpoint.url":   "http://azurite.streamcell-storage:10000/devstoreaccount1",
+	}
+	for key, v := range want {
+		if cfg[key] != v {
+			t.Errorf("rsm config %s = %v, want %s", key, cfg[key], v)
+		}
+	}
+	bc, _, _ := unstructured.NestedMap(k.Object, "spec", "kafka", "config")
+	if bc["remote.log.manager.task.interval.ms"] != int64(5000) || bc["log.retention.check.interval.ms"] != int64(10000) {
+		t.Errorf("broker config = %v", bc)
+	}
+	np := find(b, "NetworkPolicy", "allow-blob-egress")
+	if np == nil {
+		t.Fatal("no allow-blob-egress policy")
+	}
+	types, _, _ := unstructured.NestedStringSlice(np.Object, "spec", "policyTypes")
+	if len(types) != 1 || types[0] != "Egress" {
+		t.Errorf("policyTypes = %v", types)
+	}
+	eg, _, _ := unstructured.NestedSlice(np.Object, "spec", "egress")
+	if len(eg) != 1 {
+		t.Fatalf("egress = %v", eg)
+	}
+	ports := eg[0].(map[string]any)["ports"].([]any)
+	if ports[0].(map[string]any)["port"] != int64(10000) {
+		t.Errorf("port = %v", ports)
+	}
+
+	// a cluster without the option has neither the section nor the policy, whatever the cell offers
+	plain, err := e.Render(spec(t, engine.TierShared, okSpec()), engine.Assignment{}, tenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, _ := unstructured.NestedMap(find(plain, "Kafka", rs.ID).Object, "spec", "kafka", "tieredStorage"); found {
+		t.Error("a cluster that did not ask for tiered storage has the section")
+	}
+	if find(plain, "NetworkPolicy", "allow-blob-egress") != nil {
+		t.Error("a cluster that did not ask for tiered storage may reach the blob store")
+	}
+
+	// it is chosen at creation
+	to := s
+	to.TieredStorage = false
+	if _, err := e.ClassifyChange(rs, spec(t, engine.TierShared, to)); err == nil || !strings.Contains(err.Error(), "cannot be changed") {
+		t.Errorf("tieredStorage change: %v", err)
+	}
+}

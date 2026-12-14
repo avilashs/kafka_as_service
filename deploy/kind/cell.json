@@ -28,7 +28,21 @@
     },
     "dedicatedSurge": 0,
     "monitoringNamespace": "streamcell-monitoring",
-    "operatorNamespace": "streamcell-operators"
+    "operatorNamespace": "streamcell-operators",
+    "tieredStorage": {
+      "backend": "azure-blob",
+      "endpointUrl": "http://azurite.streamcell-storage.svc.cluster.local:10000/devstoreaccount1",
+      "accountName": "devstoreaccount1",
+      "accountKey": "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==",
+      "egressNamespace": "streamcell-storage",
+      "egressPort": 10000,
+      "remoteTaskIntervalMs": 5000,
+      "retentionCheckIntervalMs": 10000,
+      "chunkSizeBytes": 1048576,
+      "cacheSizeBytes": 16777216,
+      "uploadBlockSizeBytes": 4194304,
+      "remoteThreads": 2
+    }
   },
   "pools": [
     {

@@ -51,6 +51,9 @@ func (e *Engine) Render(rs engine.ResourceSpec, a engine.Assignment, env engine.
 	if env.Domain == "" || env.CellID == "" {
 		return nil, fmt.Errorf("cell env incomplete: domain and cellId are required")
 	}
+	if s.TieredStorage && (env.TieredStorage == nil || env.TieredStorage.Backend != "azure-blob") {
+		return nil, engine.Invalid("this cell has no tiered storage")
+	}
 	ct := controllerFor(bt)
 	ccRes, eoRes := cruiseControlResources(bt), entityOperatorResources(bt)
 	ns := rs.ID
@@ -75,6 +78,9 @@ func (e *Engine) Render(rs engine.ResourceSpec, a engine.Assignment, env engine.
 		objs = append(objs, netpolAPIServer(ns, common, env.APIServerCIDRs))
 	}
 	objs = append(objs, netpolMetricsIngress(ns, common, env), netpolOperatorIngress(ns, common, env))
+	if s.TieredStorage {
+		objs = append(objs, netpolBlobEgress(ns, common, env.TieredStorage))
+	}
 
 	kafka := map[string]any{
 		"apiVersion": "kafka.strimzi.io/v1",
@@ -140,7 +146,7 @@ func (e *Engine) Render(rs engine.ResourceSpec, a engine.Assignment, env engine.
 					"kafka_server_replicamanager_.*", "kafka_controller_kafkacontroller_.*", "kafka_server_kafkaserver_brokerstate",
 					"kafka_cluster_partition_underminisr", "kafka_log_log_size",
 				}}},
-				"config": effectiveConfig(s.Config),
+				"config": tieredConfig(effectiveConfig(s.Config), s, env),
 				"template": map[string]any{
 					"podDisruptionBudget": map[string]any{"maxUnavailable": 0},
 				},
@@ -199,6 +205,9 @@ func (e *Engine) Render(rs engine.ResourceSpec, a engine.Assignment, env engine.
 		meta["annotations"] = map[string]any{"kubernetes.io/egress-bandwidth": fmt.Sprintf("%dM", bt.EgressMbit)}
 	}
 
+	if s.TieredStorage {
+		kafka["spec"].(map[string]any)["kafka"].(map[string]any)["tieredStorage"] = tieredStorageBlock(rs.ID, env.TieredStorage)
+	}
 	objs = append(objs, kafka, controllers, brokers)
 	userObjs, userSecrets, userCerts := renderUsers(rs.ID, env.CellID, s, common)
 	platformUser, platformSecret := renderPlatformUsers(rs.ID, env.CellID, common)

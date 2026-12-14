@@ -71,6 +71,10 @@ kubectl -n streamcell-monitoring create configmap streamcell-rules $(for f in "$
 kubectl apply -f "$ROOT/deploy/kind/monitoring.yaml" >/dev/null
 kubectl -n streamcell-monitoring rollout status deploy/prometheus --timeout=3m
 
+# --- Azurite: the blob store of tiered clusters (spike, ADR-0020) ---
+kubectl apply -f "$ROOT/deploy/kind/azurite.yaml" >/dev/null
+kubectl -n streamcell-storage rollout status deploy/azurite --timeout=3m
+
 # --- control-plane dependencies ---
 eval "$("$ROOT/hack/e2e-deps.sh" up)"
 DB_URL="${STREAMCELL_E2E_DATABASE_URL}"

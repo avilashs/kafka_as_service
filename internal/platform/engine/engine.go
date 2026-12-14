@@ -125,6 +125,37 @@ type CellEnv struct {
 	OperatorShards int               `json:"operatorShards"`
 	// DedicatedSurge is the number of extra nodes a dedicated pool may temporarily hold during rotation.
 	DedicatedSurge int `json:"dedicatedSurge,omitempty"`
+	// TieredStorage is the remote storage tiered clusters use (KIP-405). Nil: the cell has none, and a cluster that asks
+	// for tiered storage is refused when it is rendered.
+	TieredStorage *TieredStorageEnv `json:"tieredStorage,omitempty"`
+}
+
+// TieredStorageEnv describes the blob store behind tiered storage (spike, ADR-0020).
+type TieredStorageEnv struct {
+	// Backend: "azure-blob".
+	Backend string `json:"backend"`
+	// EndpointURL overrides the storage endpoint (Azurite on kind: http://azurite.streamcell-storage:10000/devstoreaccount1);
+	// empty for Azure itself.
+	EndpointURL string `json:"endpointUrl,omitempty"`
+	AccountName string `json:"accountName"`
+	// AccountKey is for the emulator only (it is the public development key). On Azure the brokers authenticate with a
+	// workload identity, which the spike does not build.
+	AccountKey string `json:"accountKey,omitempty"`
+	// EgressNamespace and EgressCIDRs say where the brokers may connect on EgressPort (in-cluster emulator,
+	// or the private endpoint of the storage account).
+	EgressNamespace string   `json:"egressNamespace,omitempty"`
+	EgressCIDRs     []string `json:"egressCidrs,omitempty"`
+	EgressPort      int      `json:"egressPort,omitempty"`
+	// RemoteTaskIntervalMs and RetentionCheckIntervalMs speed up upload and local deletion (defaults of Kafka: 30 s, 5 min).
+	RemoteTaskIntervalMs     int `json:"remoteTaskIntervalMs,omitempty"`
+	RetentionCheckIntervalMs int `json:"retentionCheckIntervalMs,omitempty"`
+	// Memory the plugin uses inside the broker (heap): the size of a chunk fetched from the store (default 4 MiB), of
+	// the chunk cache (64 MiB), of an upload block (8 MiB), and the number of copy and expiry threads (Kafka: 10 each).
+	// Small brokers (kind) need them lowered.
+	ChunkSizeBytes       int `json:"chunkSizeBytes,omitempty"`
+	CacheSizeBytes       int `json:"cacheSizeBytes,omitempty"`
+	UploadBlockSizeBytes int `json:"uploadBlockSizeBytes,omitempty"`
+	RemoteThreads        int `json:"remoteThreads,omitempty"`
 }
 
 // Taint is a node taint.

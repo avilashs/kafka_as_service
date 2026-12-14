@@ -1,0 +1,39 @@
+# Azurite, the open-source Azure Blob emulator (MIT), as the remote storage of tiered clusters on kind (spike,
+# ADR-0020). It uses Microsoft's public development account (devstoreaccount1 and its published key): nothing in
+# it is secret. Data is in an emptyDir: it lives as long as the pod, enough for a test.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: streamcell-storage
+  labels:
+    kubernetes.io/metadata.name: streamcell-storage
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: azurite, namespace: streamcell-storage }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: azurite } }
+  template:
+    metadata: { labels: { app: azurite } }
+    spec:
+      nodeSelector: { streamcell.dev/pool: control }
+      tolerations:
+        - { key: streamcell.dev/control, operator: Exists, effect: NoSchedule }
+      containers:
+        - name: azurite
+          image: mcr.microsoft.com/azure-storage/azurite:3.33.0
+          command: ["azurite-blob", "--blobHost", "0.0.0.0", "--location", "/data", "--skipApiVersionCheck", "--loose"]
+          ports: [{ containerPort: 10000 }]
+          readinessProbe: { tcpSocket: { port: 10000 }, periodSeconds: 3 }
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1Gi } }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes:
+        - { name: data, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: azurite, namespace: streamcell-storage }
+spec:
+  selector: { app: azurite }
+  ports: [{ port: 10000, targetPort: 10000 }]

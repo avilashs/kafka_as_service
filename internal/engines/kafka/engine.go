@@ -26,6 +26,9 @@ type Spec struct {
 	Storage      StorageSpec       `json:"storage"`
 	Config       map[string]string `json:"config,omitempty"`
 	Users        []User            `json:"users,omitempty"`
+	// TieredStorage lets the cluster's topics keep old segments in the cell's remote storage (KIP-405). Spike: it is
+	// chosen when the cluster is created and cannot be changed (a cluster cannot go back once a topic is tiered).
+	TieredStorage bool `json:"tieredStorage,omitempty"`
 }
 
 // StorageSpec is per-broker storage.
@@ -176,6 +179,9 @@ func (e *Engine) ClassifyChange(from, to engine.ResourceSpec) (engine.Change, er
 	}
 	if from.Tier != to.Tier {
 		return engine.Change{}, engine.Invalid("tier changes use the tier migration operation")
+	}
+	if f.TieredStorage != t.TieredStorage {
+		return engine.Change{}, engine.Invalid("tieredStorage is chosen when the cluster is created and cannot be changed")
 	}
 	if !slicesEqualUsers(f.Users, t.Users) {
 		return engine.Change{}, engine.Invalid("users are changed through the user endpoints")

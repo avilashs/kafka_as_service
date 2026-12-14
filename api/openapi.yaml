@@ -422,6 +422,11 @@ components:
           type: object
           description: Allowlisted broker configuration (see docs/design.md §15.1)
           additionalProperties: { type: string }
+        tieredStorage:
+          type: boolean
+          description: >-
+            Spike (ADR-0020): topics of the cluster may keep old segments in the cell's remote storage (KIP-405). Chosen at
+            creation, cannot be changed; refused in a cell without remote storage.
     Cluster:
       type: object
       required: [id, name, engine, tier, state, spec, createdAt, updatedAt]

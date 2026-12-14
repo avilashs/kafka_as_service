@@ -19,13 +19,16 @@ final class TopicConfigRules {
             "message.timestamp.after.max.ms", "retention.ms", "segment.ms", "segment.jitter.ms",
             "min.cleanable.dirty.ratio", "preallocate", "message.downconversion.enable",
             "max.message.bytes", "segment.bytes", "retention.bytes", "file.delete.delay.ms",
-            "index.interval.bytes", "segment.index.bytes", "flush.messages", "flush.ms", "min.insync.replicas");
+            "index.interval.bytes", "segment.index.bytes", "flush.messages", "flush.ms", "min.insync.replicas",
+            // tiered storage (KIP-405): whether a topic uses it is the tenant's choice; whether the cluster has a
+            // remote storage at all is the broker's (it refuses remote.storage.enable otherwise)
+            "remote.storage.enable", "local.retention.ms", "local.retention.bytes");
 
     /** The free settings whose value is a plain number. */
     private static final Set<String> NUMERIC = Set.of(
             "delete.retention.ms", "max.compaction.lag.ms", "min.compaction.lag.ms", "message.timestamp.before.max.ms",
             "message.timestamp.after.max.ms", "retention.ms", "segment.ms", "segment.jitter.ms", "retention.bytes",
-            "file.delete.delay.ms", "index.interval.bytes", "segment.index.bytes");
+            "file.delete.delay.ms", "index.interval.bytes", "segment.index.bytes", "local.retention.ms", "local.retention.bytes");
 
     static final long MAX_MESSAGE_BYTES = 8L * 1024 * 1024;
     static final long MIN_SEGMENT_BYTES = 1024 * 1024;
@@ -60,6 +63,11 @@ final class TopicConfigRules {
                     case "segment.bytes":
                         if (Long.parseLong(v) < MIN_SEGMENT_BYTES) {
                             throw new PolicyViolationException("segment.bytes must be at least " + MIN_SEGMENT_BYTES);
+                        }
+                        break;
+                    case "remote.storage.enable":
+                        if (!v.equals("true") && !v.equals("false")) {
+                            throw new PolicyViolationException("remote.storage.enable must be true or false");
                         }
                         break;
                     case "flush.messages":

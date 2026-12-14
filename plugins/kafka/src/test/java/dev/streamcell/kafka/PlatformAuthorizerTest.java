@@ -129,6 +129,19 @@ class PlatformAuthorizerTest {
     }
 
     @Test
+    void tieredStorageSettingsAreTenantChoices() {
+        PlatformCreateTopicPolicy p = new PlatformCreateTopicPolicy();
+        p.configure(Map.of());
+        p.validate(create("orders", 3, (short) 3, Map.of("remote.storage.enable", "true", "local.retention.ms", "600000",
+                "local.retention.bytes", "8388608", "retention.ms", "-1")));
+        assertThrows(PolicyViolationException.class, () -> p.validate(create("t", 1, (short) 3, Map.of("remote.storage.enable", "yes"))));
+        assertThrows(PolicyViolationException.class, () -> p.validate(create("t", 1, (short) 3, Map.of("local.retention.ms", "soon"))));
+        new PlatformAlterConfigPolicy().validate(new AlterConfigPolicy.RequestMetadata(
+                new org.apache.kafka.common.config.ConfigResource(org.apache.kafka.common.config.ConfigResource.Type.TOPIC, "orders"),
+                Map.of("remote.storage.enable", "true", "local.retention.ms", "60000")));
+    }
+
+    @Test
     void createTopicPolicy() {
         PlatformCreateTopicPolicy p = new PlatformCreateTopicPolicy();
         p.configure(Map.of());

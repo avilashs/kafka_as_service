@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       scenario:
-        description: "kind smoke scenario (all, dedicated, shared, connect, lifecycle, observe, chaos)"
+        description: "kind smoke scenario (all, dedicated, shared, connect, lifecycle, observe, chaos, tiered)"
         default: all
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
           curl -sSfL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           export DISK_ENCRYPTION_SET_ID=/subscriptions/x/resourceGroups/r/providers/Microsoft.Compute/diskEncryptionSets/d CELL_ID=az-1 DOMAIN=example.net
           for f in deploy/azure/manifests/*.yaml deploy/common/*.yaml; do envsubst < "$f"; echo "---"; done | ./kubeconform -ignore-missing-schemas -strict -summary
-          shellcheck -S error deploy/azure/up.sh hack/azure/chaos.sh deploy/kind/chaos.sh
+          shellcheck -S error deploy/azure/up.sh hack/azure/chaos.sh deploy/kind/chaos.sh deploy/kind/tiered.sh
 
   kind-real-strimzi:
     runs-on: ubuntu-latest
