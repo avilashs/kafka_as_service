@@ -1,6 +1,9 @@
 # The platform's Kafka image built from sources alone (no pre-built jar), for builders that only get the repository
 # (Azure Container Registry Tasks with a git source). Same result as Dockerfile: the Strimzi image plus the Streamcell
 # plugin jar and, for tiered storage, Aiven's RemoteStorageManager with its Azure Blob backend.
+# a global ARG must come before the first FROM to be usable in a later FROM
+ARG BASE=quay.io/strimzi/kafka:1.3.0-kafka-4.3.1
+
 FROM maven:3.9-eclipse-temurin-21 AS plugin
 COPY plugins/kafka /src
 RUN cd /src && mvn -q -B -DskipTests package
@@ -16,7 +19,6 @@ RUN apk add --no-cache curl tar && mkdir -p /out/core /out/azure && cd /tmp \
  && echo "${TS_CORE_SHA256}  core.tgz" | sha256sum -c - && echo "${TS_AZURE_SHA256}  azure.tgz" | sha256sum -c - \
  && tar -xzf core.tgz -C /out/core --strip-components=1 && tar -xzf azure.tgz -C /out/azure --strip-components=1
 
-ARG BASE=quay.io/strimzi/kafka:1.3.0-kafka-4.3.1
 FROM ${BASE}
 COPY --from=plugin /src/target/streamcell-kafka-plugins.jar /opt/kafka/libs/streamcell-kafka-plugins.jar
 COPY --from=tiered /out /opt/kafka/tiered-storage
