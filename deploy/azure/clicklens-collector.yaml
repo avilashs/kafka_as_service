@@ -1,0 +1,164 @@
+# OpenTelemetry Collector that sends the Kafka cluster's metrics to the
+# ClickLens gateway over the Private Link endpoint (OTLP/HTTP, 10.224.0.10:4318).
+#
+# Before applying, create the token secret (the token is never written to a file):
+#   kubectl -n clicklens-agent create secret generic clicklens-token \
+#     --from-literal=token="$(<command that prints the tenant token>)"
+#
+# Scrapes, every 15 s:
+#   - brokers and controllers of cluster kc-aks00001 on :9404 (Strimzi metrics reporter)
+#   - pod CPU / memory / network from the kubelet (kubeletstats)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: clicklens-agent
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+  namespace: clicklens-agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: clicklens-otel-collector
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "nodes", "namespaces"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["nodes/stats", "nodes/proxy"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: clicklens-otel-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: clicklens-otel-collector
+subjects:
+  - kind: ServiceAccount
+    name: otel-collector
+    namespace: clicklens-agent
+---
+# The Kafka namespace denies all ingress by default; let the collector reach :9404.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-clicklens-agent-metrics
+  namespace: kc-aks00001
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: clicklens-agent
+      ports:
+        - {port: 9404, protocol: TCP}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector
+  namespace: clicklens-agent
+data:
+  config.yaml: |
+    receivers:
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: kafka
+              scrape_interval: 15s
+              kubernetes_sd_configs:
+                - role: pod
+                  namespaces: {names: [kc-aks00001]}
+                  # each collector scrapes only the pods on its own node (no duplicates)
+                  selectors:
+                    - role: pod
+                      field: spec.nodeName=${env:K8S_NODE_NAME}
+              relabel_configs:
+                - source_labels: [__meta_kubernetes_pod_label_strimzi_io_kind]
+                  regex: Kafka
+                  action: keep
+                - source_labels: [__meta_kubernetes_pod_label_strimzi_io_component_type]
+                  regex: kafka
+                  action: keep
+                - source_labels: [__meta_kubernetes_pod_ip]
+                  target_label: __address__
+                  replacement: "$1:9404"
+                - source_labels: [__meta_kubernetes_pod_name]
+                  target_label: pod
+                - source_labels: [__meta_kubernetes_pod_label_strimzi_io_cluster]
+                  target_label: kafka_cluster
+                - source_labels: [__meta_kubernetes_pod_label_streamcell_dev_role]
+                  target_label: kafka_role
+      kubeletstats:
+        collection_interval: 15s
+        auth_type: serviceAccount
+        endpoint: https://${env:K8S_NODE_IP}:10250
+        insecure_skip_verify: true
+        metric_groups: [pod]
+    processors:
+      filter/kafka-pods:
+        error_mode: ignore
+        metrics:
+          datapoint:
+            - 'resource.attributes["k8s.namespace.name"] != nil and resource.attributes["k8s.namespace.name"] != "kc-aks00001"'
+      resource:
+        attributes:
+          - {key: service.name, value: kafka, action: upsert}
+          - {key: deployment.environment, value: streamcell-aks, action: upsert}
+      batch: {}
+    exporters:
+      otlphttp:
+        endpoint: http://10.224.0.10:4318
+        headers:
+          Authorization: "Bearer ${env:CLICKLENS_TOKEN}"
+        retry_on_failure: {enabled: true, max_elapsed_time: 300s}
+    service:
+      pipelines:
+        metrics:
+          receivers: [prometheus, kubeletstats]
+          processors: [filter/kafka-pods, resource, batch]
+          exporters: [otlphttp]
+---
+# One collector per node so the kubelet on that node is scraped over the node IP.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: otel-collector
+  namespace: clicklens-agent
+spec:
+  selector:
+    matchLabels: {app: otel-collector}
+  template:
+    metadata:
+      labels: {app: otel-collector}
+    spec:
+      serviceAccountName: otel-collector
+      containers:
+        - name: collector
+          image: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:0.116.1
+          args: ["--config=/conf/config.yaml"]
+          env:
+            - name: K8S_NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - name: K8S_NODE_IP
+              valueFrom: {fieldRef: {fieldPath: status.hostIP}}
+            - name: CLICKLENS_TOKEN
+              valueFrom: {secretKeyRef: {name: clicklens-token, key: token}}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: conf, mountPath: /conf}
+      volumes:
+        - name: conf
+          configMap: {name: otel-collector}
